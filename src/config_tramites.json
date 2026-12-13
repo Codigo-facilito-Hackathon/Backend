@@ -1,4 +1,14 @@
 {
+  "categorias": {
+    "educacion": {
+      "nombre": "Educación",
+      "descripcion": "Matrículas, certificados de estudio y trámites con colegios y universidades"
+    },
+    "salud": {
+      "nombre": "Salud",
+      "descripcion": "Valoraciones, órdenes y autorizaciones médicas ante su EPS"
+    }
+  },
   "tramites": {
     "matricula_escolar": {
       "nombre": "Matrícula de estudiante nuevo",
@@ -148,7 +158,7 @@
         "etiqueta": "Pendiente de atención",
         "siguiente_paso": "Gestionar una cita médica. La orden, si procede, será emitida por el profesional tratante."
       },
-      "nota": "Nexora organiza la documentación, pero no reemplaza la valoración médica: es el profesional de salud quien decide si corresponde emitir una orden."
+      "nota": "Docuvia organiza la documentación, pero no reemplaza la valoración médica: es el profesional de salud quien decide si corresponde emitir una orden."
     },
 
     "autorizacion_servicio_medico": {
@@ -229,7 +239,7 @@
         "etiqueta": "Listo para radicar",
         "siguiente_paso": "Radicar la solicitud de autorización ante la EPS por sus canales oficiales. La EPS decide si autoriza el servicio."
       },
-      "nota": "Nexora verifica que la documentación esté completa y sea coherente, pero la decisión de autorizar el servicio corresponde a la EPS."
+      "nota": "Docuvia verifica que la documentación esté completa y sea coherente, pero la decisión de autorizar el servicio corresponde a la EPS."
     },
 
     "solicitud_certificado_estudios": {

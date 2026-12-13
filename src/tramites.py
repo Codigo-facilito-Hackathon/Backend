@@ -7,15 +7,19 @@
 """
 import json
 import re
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import boto3
 
 from analisis import TIPOS, _normalizar
 
-TRAMITES = json.loads((Path(__file__).parent / "config_tramites.json").read_text(encoding="utf-8"))["tramites"]
+_CONFIG = json.loads((Path(__file__).parent / "config_tramites.json").read_text(encoding="utf-8"))
+TRAMITES = _CONFIG["tramites"]
+CATEGORIAS = _CONFIG["categorias"]
 
 ESTADOS_DOC_EN_PROCESO = {"PENDIENTE_CARGA", "EXTRAYENDO", "ANALIZANDO"}
+CARGA_ABANDONADA = timedelta(minutes=15)  # un PENDIENTE_CARGA más viejo que esto: la subida nunca llegó
 ETIQUETAS = {
     "recibido": "Recibido",
     "pendiente": "Pendiente",
@@ -48,6 +52,7 @@ def _preguntas_de_condicion(cond):
 
 def _validar_config():
     for tid, t in TRAMITES.items():
+        assert t["categoria"] in CATEGORIAS, f"{tid}: la categoría '{t['categoria']}' no está en 'categorias'"
         preguntas = {p["id"] for p in t["preguntas"]}
         requisitos = {r["id"] for r in t["requisitos"]}
         for r in t["requisitos"]:
@@ -71,10 +76,24 @@ _validar_config()
 # ---------------------------------------------------------------------------
 # Catálogo y respuestas
 # ---------------------------------------------------------------------------
-def catalogo():
+def categorias():
+    return [
+        {"id": cid, **c, "tramites": sum(1 for t in TRAMITES.values() if t["categoria"] == cid)}
+        for cid, c in CATEGORIAS.items()
+    ]
+
+
+def validar_categoria(categoria):
+    if categoria and categoria not in CATEGORIAS:
+        raise ValueError(f"categoria debe ser una de {list(CATEGORIAS)}")
+    return categoria or None
+
+
+def catalogo(categoria=None):
     return [
         {"id": tid, "nombre": t["nombre"], "categoria": t["categoria"], "descripcion": t["descripcion"]}
         for tid, t in TRAMITES.items()
+        if not categoria or t["categoria"] == categoria
     ]
 
 
@@ -218,9 +237,22 @@ def _evaluar_coincidencias(tramite, asignados, nombres_requisito):
     return resultados
 
 
+def _marcar_abandonado(doc):
+    if doc.get("estado") != "PENDIENTE_CARGA" or not doc.get("creado"):
+        return doc
+    try:
+        creado = datetime.fromisoformat(doc["creado"])
+    except ValueError:
+        return doc
+    if datetime.now(timezone.utc) - creado > CARGA_ABANDONADA:
+        return {**doc, "estado": "ERROR", "error": "La subida del archivo no se completó"}
+    return doc
+
+
 def evaluar_expediente(tramite_id, respuestas, documentos):
     """documentos: [{docId, nombreArchivo, estado, resultado?}] (resultado = salida de analisis.py)."""
     t = TRAMITES[tramite_id]
+    documentos = [_marcar_abandonado(d) for d in documentos]
     preguntas = {p["id"]: p for p in t["preguntas"]}
     nombres_requisito = {r["id"]: r["nombre"] for r in t["requisitos"]}
     en_proceso = [d for d in documentos if d.get("estado") in ESTADOS_DOC_EN_PROCESO]
@@ -374,15 +406,19 @@ def _usar_herramienta(cliente, model_id, sistema, prompt, nombre, esquema, max_t
     raise ValueError(f"El modelo no devolvió la herramienta {nombre}")
 
 
-def identificar_tramite(texto, model_id, cliente=None):
-    """Texto libre de la persona -> trámite + respuestas que ya se pueden deducir."""
+def identificar_tramite(texto, model_id, cliente=None, categoria=None):
+    """Texto libre de la persona -> trámite + respuestas que ya se pueden deducir.
+
+    Con 'categoria', solo se consideran los trámites de esa categoría.
+    """
+    candidatos = {tid: t for tid, t in TRAMITES.items() if not categoria or t["categoria"] == categoria}
     cliente = cliente or boto3.client("bedrock-runtime")
     texto = (texto or "").strip()[:1000]
     if not texto:
         raise ValueError("Describa el trámite que necesita hacer")
 
     lineas = []
-    for tid, t in TRAMITES.items():
+    for tid, t in candidatos.items():
         preguntas = "; ".join(
             f"{p['id']} ({p['tipo']}{': ' + '/'.join(p['opciones']) if p.get('opciones') else ''})" for p in t["preguntas"]
         )
@@ -391,7 +427,7 @@ def identificar_tramite(texto, model_id, cliente=None):
     esquema = {
         "type": "object",
         "properties": {
-            "tramite_id": {"type": "string", "enum": list(TRAMITES) + ["ninguno"]},
+            "tramite_id": {"type": "string", "enum": list(candidatos) + ["ninguno"]},
             "confianza": {"type": "string", "enum": ["alta", "media", "baja"]},
             "explicacion": {"type": "string", "description": "Una frase, dirigida a la persona, de por qué es este trámite"},
             "respuestas": {
@@ -420,10 +456,10 @@ Reglas:
 <mensaje_de_la_persona>
 {texto}
 </mensaje_de_la_persona>"""
-    sistema = "Eres Nexora, un asistente de trámites. Clasificas solicitudes; no das consejos médicos ni legales."
+    sistema = "Eres Docuvia, un asistente de trámites. Clasificas solicitudes; no das consejos médicos ni legales."
     r = _usar_herramienta(cliente, model_id, sistema, prompt, "identificar_tramite", esquema)
     tid = r.get("tramite_id")
-    if tid not in TRAMITES:
+    if tid not in candidatos:
         return {"tramite_id": None, "confianza": r.get("confianza"), "explicacion": r.get("explicacion"), "respuestas": {}}
     return {
         "tramite_id": tid,
@@ -434,14 +470,15 @@ Reglas:
 
 
 def recomendacion_basica(evaluacion):
-    """Texto sin IA (respaldo si Bedrock falla)."""
+    """Texto sin IA (respaldo si Bedrock falla). La nota del trámite se muestra aparte."""
     if evaluacion["estado"] == "completo":
-        texto = evaluacion["siguiente_paso"]
-    elif evaluacion["estado"] == "procesando":
-        texto = "Estamos analizando sus documentos. En unos segundos verá el resultado."
-    else:
-        texto = "Para continuar: " + "; ".join(evaluacion["acciones"][:4]) + "."
-    return f"{texto} {evaluacion.get('nota') or ''}".strip()
+        return f"Su expediente está completo. {evaluacion['siguiente_paso']}"
+    if evaluacion["estado"] == "procesando":
+        return "Estamos analizando sus documentos. En unos segundos verá el resultado."
+    acciones = evaluacion["acciones"][:3]
+    texto = "Para continuar: " + "; ".join(a[0].lower() + a[1:] for a in acciones) + "."
+    restantes = len(evaluacion["acciones"]) - len(acciones)
+    return texto + (f" Hay {restantes} punto(s) más en la lista." if restantes > 0 else "")
 
 
 def generar_recomendacion(evaluacion, model_id, cliente=None):
@@ -468,7 +505,7 @@ Reglas:
   (por ejemplo, consultar con la institución) cuando la nota lo permita.
 - No inventes requisitos que no estén en la evaluación. No des consejos médicos ni legales.
 - No prometas resultados: aprobar, autorizar o emitir una orden lo decide la entidad o el profesional."""
-    sistema = "Eres Nexora, un asistente de trámites claro y amable."
+    sistema = "Eres Docuvia, un asistente de trámites claro y amable."
     esquema = {"type": "object", "properties": {"recomendacion": {"type": "string"}}, "required": ["recomendacion"]}
     try:
         return _usar_herramienta(cliente, model_id, sistema, prompt, "redactar_recomendacion", esquema, 600)["recomendacion"]
