@@ -1,0 +1,14 @@
+version = 0.1
+
+[default.deploy.parameters]
+stack_name = "docuvia"
+resolve_s3 = true
+s3_prefix = "docuvia"
+confirm_changeset = true
+capabilities = "CAPABILITY_IAM"
+disable_rollback = true
+parameter_overrides = "ModeloBedrock=\"amazon.nova-lite-v1:0\" OrigenFrontend=\"*\" DiasRetencion=\"7\""
+image_repositories = []
+
+[default.global.parameters]
+region = "us-east-2"

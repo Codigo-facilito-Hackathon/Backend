@@ -1,0 +1,287 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Nexora AI - asistente de trámites (S3 + Textract + Bedrock + DynamoDB)
+
+Parameters:
+  ModeloBedrock:
+    Type: String
+    Description: ID del modelo o perfil de inferencia de Bedrock (cópienlo de la consola de Bedrock)
+  OrigenFrontend:
+    Type: String
+    Default: "*"
+    Description: Origen del frontend para CORS (ej. http://localhost:5173). "*" solo para desarrollo.
+  DiasRetencion:
+    Type: Number
+    Default: 7
+    Description: Días que se conservan documentos, resultados, expedientes y logs
+
+Globals:
+  Function:
+    Runtime: python3.14
+    CodeUri: src/
+    Timeout: 30
+    MemorySize: 512
+    Architectures: [arm64]
+    Environment:
+      Variables:
+        TABLA_EXPEDIENTES: !Ref TablaExpedientes
+        BUCKET_DOCUMENTOS: !Sub "expedientes-docs-${AWS::AccountId}-${AWS::Region}"
+        ORIGEN_FRONTEND: !Ref OrigenFrontend
+        DIAS_RETENCION: !Ref DiasRetencion
+        MODELO_BEDROCK: !Ref ModeloBedrock
+  Api:
+    Cors:
+      AllowOrigin: !Sub "'${OrigenFrontend}'"
+      AllowMethods: "'GET,POST,PUT,DELETE,OPTIONS'"
+      AllowHeaders: "'Content-Type,Authorization'"
+    # Límite de peticiones: la API es pública y cada llamada puede costar Textract/Bedrock
+    MethodSettings:
+      - ResourcePath: "/*"
+        HttpMethod: "*"
+        ThrottlingRateLimit: 10
+        ThrottlingBurstLimit: 20
+
+Resources:
+  # ---------------------------------------------------------------- Almacenamiento
+  BucketDocumentos:
+    Type: AWS::S3::Bucket
+    Properties:
+      # Nombre fijo (no !Ref) para evitar la dependencia circular bucket <-> Lambda
+      BucketName: !Sub "expedientes-docs-${AWS::AccountId}-${AWS::Region}"
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      LifecycleConfiguration:
+        Rules:
+          - Id: borrar-documentos
+            Status: Enabled
+            Prefix: uploads/
+            ExpirationInDays: !Ref DiasRetencion
+          - Id: borrar-resultados
+            Status: Enabled
+            Prefix: resultados/
+            ExpirationInDays: !Ref DiasRetencion
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins: [!Ref OrigenFrontend]
+            AllowedMethods: [POST, GET]
+            AllowedHeaders: ["*"]
+            MaxAge: 3000
+
+  TablaExpedientes:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: expedienteId
+          AttributeType: S
+        - AttributeName: sk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: expedienteId
+          KeyType: HASH
+        - AttributeName: sk
+          KeyType: RANGE
+      TimeToLiveSpecification:  # DynamoDB borra los ítems cuando pasa la fecha de "expira"
+        AttributeName: expira
+        Enabled: true
+
+  # ---------------------------------------------------------------- Notificación de Textract
+  TemaTextract:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub "AmazonTextract-${AWS::StackName}"
+
+  RolTextractSns:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: textract.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: publicar-en-sns
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: sns:Publish
+                Resource: !Ref TemaTextract
+
+  # ---------------------------------------------------------------- Logs con retención
+  LogsApi:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/${AWS::StackName}/api"
+      RetentionInDays: !Ref DiasRetencion
+  LogsIniciarTextract:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/${AWS::StackName}/iniciar-textract"
+      RetentionInDays: !Ref DiasRetencion
+  LogsProcesarResultado:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/${AWS::StackName}/procesar-resultado"
+      RetentionInDays: !Ref DiasRetencion
+
+  # ---------------------------------------------------------------- API
+  ApiFn:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: api.handler
+      LoggingConfig:
+        LogGroup: !Ref LogsApi
+      Timeout: 29  # API Gateway corta a los 29 s
+      MemorySize: 1024
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref TablaExpedientes
+        - Statement:
+            - Effect: Allow
+              Action:
+                - s3:PutObject     # firmar las URL de carga
+                - s3:DeleteObject  # quitar documentos
+              Resource: !Sub "arn:aws:s3:::expedientes-docs-${AWS::AccountId}-${AWS::Region}/uploads/*"
+            - Effect: Allow
+              Action: s3:GetObject  # releer Textract al corregir un documento
+              Resource: !Sub "arn:aws:s3:::expedientes-docs-${AWS::AccountId}-${AWS::Region}/resultados/*"
+            - Effect: Allow
+              Action:
+                - bedrock:InvokeModel
+                - bedrock:InvokeModelWithResponseStream
+              Resource: "*"
+      Events:
+        ListarTramites:
+          Type: Api
+          Properties:
+            Path: /tramites
+            Method: get
+        IdentificarTramite:
+          Type: Api
+          Properties:
+            Path: /tramites/identificar
+            Method: post
+        CrearExpediente:
+          Type: Api
+          Properties:
+            Path: /expedientes
+            Method: post
+        ListarExpedientes:
+          Type: Api
+          Properties:
+            Path: /expedientes
+            Method: get
+        ObtenerExpediente:
+          Type: Api
+          Properties:
+            Path: /expedientes/{id}
+            Method: get
+        ActualizarRespuestas:
+          Type: Api
+          Properties:
+            Path: /expedientes/{id}
+            Method: put
+        CrearDocumento:
+          Type: Api
+          Properties:
+            Path: /expedientes/{id}/documentos
+            Method: post
+        CorregirDocumento:
+          Type: Api
+          Properties:
+            Path: /expedientes/{id}/documentos/{docId}
+            Method: put
+        EliminarDocumento:
+          Type: Api
+          Properties:
+            Path: /expedientes/{id}/documentos/{docId}
+            Method: delete
+        Evaluar:
+          Type: Api
+          Properties:
+            Path: /expedientes/{id}/evaluar
+            Method: post
+
+  # ---------------------------------------------------------------- Pipeline
+  IniciarTextractFn:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: iniciar_textract.handler
+      LoggingConfig:
+        LogGroup: !Ref LogsIniciarTextract
+      Environment:
+        Variables:
+          TEMA_TEXTRACT_ARN: !Ref TemaTextract
+          ROL_TEXTRACT_ARN: !GetAtt RolTextractSns.Arn
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref TablaExpedientes
+        - Statement:
+            - Effect: Allow
+              Action: s3:GetObject
+              Resource: !Sub "arn:aws:s3:::expedientes-docs-${AWS::AccountId}-${AWS::Region}/uploads/*"
+            - Effect: Allow
+              Action: textract:StartDocumentAnalysis
+              Resource: "*"
+            - Effect: Allow
+              Action: iam:PassRole
+              Resource: !GetAtt RolTextractSns.Arn
+      Events:
+        Carga:
+          Type: S3
+          Properties:
+            Bucket: !Ref BucketDocumentos
+            Events: s3:ObjectCreated:*
+            Filter:
+              S3Key:
+                Rules:
+                  - Name: prefix
+                    Value: uploads/
+
+  ProcesarResultadoFn:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: procesar_resultado.handler
+      LoggingConfig:
+        LogGroup: !Ref LogsProcesarResultado
+      Timeout: 300
+      MemorySize: 1024
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref TablaExpedientes
+        - Statement:
+            - Effect: Allow
+              Action: textract:GetDocumentAnalysis
+              Resource: "*"
+            - Effect: Allow
+              Action: s3:PutObject
+              Resource: !Sub "arn:aws:s3:::expedientes-docs-${AWS::AccountId}-${AWS::Region}/resultados/*"
+            - Effect: Allow
+              Action:
+                - bedrock:InvokeModel
+                - bedrock:InvokeModelWithResponseStream
+              Resource: "*"
+      Events:
+        Textract:
+          Type: SNS
+          Properties:
+            Topic: !Ref TemaTextract
+
+Outputs:
+  ApiUrl:
+    Description: URL base de la API
+    Value: !Sub "https://${ServerlessRestApi}.execute-api.${AWS::Region}.amazonaws.com/Prod"
+  BucketDocumentos:
+    Value: !Ref BucketDocumentos
+  TablaExpedientes:
+    Value: !Ref TablaExpedientes

@@ -1,0 +1,296 @@
+{
+  "documentos": {
+    "cedula_ciudadania": {
+      "nombre": "Cedula de ciudadania",
+      "categoria": "identidad",
+      "descripcion": "Documento de identidad colombiano para mayores de edad",
+      "campos": {
+        "numero_documento": { "obligatorio": true, "tipo": "string", "patron": "^[0-9][0-9.\\s]{4,14}$" },
+        "nombres": { "obligatorio": true, "tipo": "string" },
+        "apellidos": { "obligatorio": true, "tipo": "string" },
+        "fecha_nacimiento": { "obligatorio": false, "tipo": "date" },
+        "fecha_expedicion": { "obligatorio": false, "tipo": "date" },
+        "lugar_expedicion": { "obligatorio": false, "tipo": "string" }
+      },
+      "validaciones": {
+        "documento_legible": true,
+        "fecha_expedicion_no_futura": true
+      }
+    },
+
+    "tarjeta_identidad": {
+      "nombre": "Tarjeta de identidad",
+      "categoria": "identidad",
+      "descripcion": "Documento de identidad colombiano para menores entre 7 y 17 anos",
+      "campos": {
+        "numero_documento": { "obligatorio": true, "tipo": "string", "patron": "^[0-9][0-9.\\s]{4,14}$" },
+        "nombres": { "obligatorio": true, "tipo": "string" },
+        "apellidos": { "obligatorio": true, "tipo": "string" },
+        "fecha_nacimiento": { "obligatorio": true, "tipo": "date" },
+        "fecha_expedicion": { "obligatorio": false, "tipo": "date" }
+      },
+      "validaciones": {
+        "documento_legible": true,
+        "fecha_nacimiento_no_futura": true
+      }
+    },
+
+    "registro_civil_nacimiento": {
+      "nombre": "Registro civil de nacimiento",
+      "categoria": "identidad",
+      "descripcion": "Registro civil de nacimiento expedido por la Registraduria o una notaria",
+      "campos": {
+        "nombres": { "obligatorio": true, "tipo": "string" },
+        "apellidos": { "obligatorio": true, "tipo": "string" },
+        "fecha_nacimiento": { "obligatorio": true, "tipo": "date" },
+        "nuip": { "obligatorio": false, "tipo": "string" },
+        "indicativo_serial": { "obligatorio": false, "tipo": "string" },
+        "lugar_nacimiento": { "obligatorio": false, "tipo": "string" },
+        "nombre_madre": { "obligatorio": false, "tipo": "string" },
+        "nombre_padre": { "obligatorio": false, "tipo": "string" }
+      },
+      "validaciones": {
+        "documento_legible": true,
+        "fecha_nacimiento_no_futura": true
+      }
+    },
+
+    "certificado_estudios": {
+      "nombre": "Certificado de estudios",
+      "categoria": "educacion",
+      "descripcion": "Documento que acredita estudios realizados",
+      "campos": {
+        "nombres": { "obligatorio": true, "tipo": "string" },
+        "apellidos": { "obligatorio": true, "tipo": "string" },
+        "institucion_educativa": { "obligatorio": true, "tipo": "string" },
+        "programa_academico": { "obligatorio": true, "tipo": "string" },
+        "periodo_academico": { "obligatorio": true, "tipo": "string" },
+        "fecha_expedicion": { "obligatorio": false, "tipo": "date" },
+        "numero_documento": { "obligatorio": false, "tipo": "string" }
+      },
+      "validaciones": {
+        "documento_legible": true,
+        "fecha_expedicion_no_futura": true,
+        "institucion_identificable": true
+      }
+    },
+
+    "boletin_notas": {
+      "nombre": "Boletin de notas",
+      "categoria": "educacion",
+      "descripcion": "Informe de calificaciones de un periodo o ano escolar",
+      "campos": {
+        "nombres": { "obligatorio": true, "tipo": "string" },
+        "apellidos": { "obligatorio": true, "tipo": "string" },
+        "institucion_educativa": { "obligatorio": true, "tipo": "string" },
+        "grado": { "obligatorio": true, "tipo": "string" },
+        "periodo_academico": { "obligatorio": true, "tipo": "string" },
+        "ano_lectivo": { "obligatorio": false, "tipo": "string" }
+      },
+      "validaciones": {
+        "documento_legible": true,
+        "institucion_identificable": true
+      }
+    },
+
+    "diploma_bachiller": {
+      "nombre": "Diploma de bachiller",
+      "categoria": "educacion",
+      "descripcion": "Documento que acredita la obtencion del titulo de bachiller",
+      "campos": {
+        "nombres": { "obligatorio": true, "tipo": "string" },
+        "apellidos": { "obligatorio": true, "tipo": "string" },
+        "institucion_educativa": { "obligatorio": true, "tipo": "string" },
+        "titulo_obtenido": { "obligatorio": true, "tipo": "string" },
+        "fecha_grado": { "obligatorio": true, "tipo": "date" },
+        "numero_acta": { "obligatorio": false, "tipo": "string" }
+      },
+      "validaciones": {
+        "fecha_grado_no_futura": true,
+        "institucion_identificable": true
+      }
+    },
+
+    "certificado_afiliacion_eps": {
+      "nombre": "Certificado de afiliacion a EPS",
+      "categoria": "salud",
+      "descripcion": "Certificado que acredita la afiliacion de una persona a una EPS",
+      "campos": {
+        "nombre_afiliado": { "obligatorio": true, "tipo": "string" },
+        "numero_documento_afiliado": { "obligatorio": true, "tipo": "string" },
+        "entidad_eps": { "obligatorio": true, "tipo": "string" },
+        "estado_afiliacion": { "obligatorio": true, "tipo": "string" },
+        "regimen": { "obligatorio": false, "tipo": "string" },
+        "fecha_expedicion": { "obligatorio": false, "tipo": "date" }
+      },
+      "validaciones": {
+        "documento_legible": true,
+        "afiliacion_activa": true,
+        "fecha_expedicion_no_futura": true,
+        "fecha_expedicion_max_dias": 30
+      }
+    },
+
+    "carne_vacunacion": {
+      "nombre": "Carne de vacunacion",
+      "categoria": "salud",
+      "descripcion": "Registro de las vacunas aplicadas a una persona",
+      "campos": {
+        "nombre_paciente": { "obligatorio": true, "tipo": "string" },
+        "vacunas_registradas": { "obligatorio": true, "tipo": "string" },
+        "fecha_nacimiento": { "obligatorio": false, "tipo": "date" },
+        "entidad_o_ips": { "obligatorio": false, "tipo": "string" }
+      },
+      "validaciones": {
+        "documento_legible": true
+      }
+    },
+
+    "concepto_medico": {
+      "nombre": "Concepto o certificado medico",
+      "categoria": "salud",
+      "descripcion": "Documento de un profesional de salud que describe una condicion o diagnostico",
+      "campos": {
+        "nombre_paciente": { "obligatorio": true, "tipo": "string" },
+        "numero_documento_paciente": { "obligatorio": false, "tipo": "string" },
+        "condicion_o_diagnostico": { "obligatorio": true, "tipo": "string" },
+        "profesional_tratante": { "obligatorio": true, "tipo": "string" },
+        "registro_medico": { "obligatorio": false, "tipo": "string" },
+        "fecha_emision": { "obligatorio": true, "tipo": "date" }
+      },
+      "validaciones": {
+        "documento_legible": true,
+        "fecha_emision_no_futura": true
+      }
+    },
+
+    "historia_clinica": {
+      "nombre": "Historia clinica",
+      "categoria": "salud",
+      "descripcion": "Registro de atenciones medicas anteriores de un paciente",
+      "campos": {
+        "nombre_paciente": { "obligatorio": true, "tipo": "string" },
+        "numero_documento_paciente": { "obligatorio": true, "tipo": "string" },
+        "fecha_atencion": { "obligatorio": true, "tipo": "date" },
+        "institucion_prestadora": { "obligatorio": false, "tipo": "string" },
+        "diagnostico": { "obligatorio": false, "tipo": "string" },
+        "profesional_tratante": { "obligatorio": false, "tipo": "string" }
+      },
+      "validaciones": {
+        "documento_legible": true,
+        "fecha_atencion_no_futura": true
+      }
+    },
+
+    "resultados_examenes": {
+      "nombre": "Resultados de examenes",
+      "categoria": "salud",
+      "descripcion": "Resultados de laboratorio, imagenes diagnosticas u otros examenes",
+      "campos": {
+        "nombre_paciente": { "obligatorio": true, "tipo": "string" },
+        "numero_documento_paciente": { "obligatorio": false, "tipo": "string" },
+        "tipo_examen": { "obligatorio": true, "tipo": "string" },
+        "fecha_examen": { "obligatorio": true, "tipo": "date" },
+        "laboratorio_o_institucion": { "obligatorio": false, "tipo": "string" }
+      },
+      "validaciones": {
+        "documento_legible": true,
+        "fecha_examen_no_futura": true
+      }
+    },
+
+    "remision_medica": {
+      "nombre": "Remision medica",
+      "categoria": "salud",
+      "descripcion": "Documento con el que un medico remite al paciente a otro servicio o especialista",
+      "campos": {
+        "nombre_paciente": { "obligatorio": true, "tipo": "string" },
+        "numero_documento_paciente": { "obligatorio": true, "tipo": "string" },
+        "especialidad_o_servicio_destino": { "obligatorio": true, "tipo": "string" },
+        "motivo_remision": { "obligatorio": true, "tipo": "string" },
+        "profesional_remitente": { "obligatorio": true, "tipo": "string" },
+        "fecha_emision": { "obligatorio": true, "tipo": "date" }
+      },
+      "validaciones": {
+        "documento_legible": true,
+        "fecha_emision_no_futura": true
+      }
+    },
+
+    "orden_medica": {
+      "nombre": "Orden medica",
+      "categoria": "salud",
+      "descripcion": "Orden de un profesional de salud para un servicio, procedimiento, examen o medicamento",
+      "campos": {
+        "nombre_paciente": { "obligatorio": true, "tipo": "string" },
+        "numero_documento_paciente": { "obligatorio": true, "tipo": "string" },
+        "servicio_o_procedimiento": { "obligatorio": true, "tipo": "string" },
+        "profesional_tratante": { "obligatorio": true, "tipo": "string" },
+        "fecha_emision": { "obligatorio": true, "tipo": "date" },
+        "codigo_cups": { "obligatorio": false, "tipo": "string" },
+        "registro_medico": { "obligatorio": false, "tipo": "string" },
+        "diagnostico": { "obligatorio": false, "tipo": "string" }
+      },
+      "validaciones": {
+        "documento_legible": true,
+        "fecha_emision_no_futura": true
+      }
+    },
+
+    "autorizacion_medica": {
+      "nombre": "Autorizacion de servicios medicos",
+      "categoria": "salud",
+      "descripcion": "Documento de autorizacion emitido por una entidad responsable",
+      "campos": {
+        "nombre_paciente": { "obligatorio": true, "tipo": "string" },
+        "numero_documento_paciente": { "obligatorio": true, "tipo": "string" },
+        "entidad_responsable": { "obligatorio": true, "tipo": "string" },
+        "servicio_autorizado": { "obligatorio": true, "tipo": "string" },
+        "numero_autorizacion": { "obligatorio": true, "tipo": "string" },
+        "fecha_emision": { "obligatorio": true, "tipo": "date" },
+        "fecha_vencimiento": { "obligatorio": false, "tipo": "date" },
+        "institucion_prestadora": { "obligatorio": false, "tipo": "string" },
+        "estado_autorizacion": { "obligatorio": false, "tipo": "string" }
+      },
+      "validaciones": {
+        "numero_autorizacion_presente": true,
+        "fecha_emision_no_futura": true,
+        "vigencia_verificable": true
+      }
+    },
+
+    "comprobante_pago": {
+      "nombre": "Comprobante de pago",
+      "categoria": "pagos",
+      "descripcion": "Recibo o soporte de un pago realizado",
+      "campos": {
+        "valor": { "obligatorio": true, "tipo": "string" },
+        "fecha_pago": { "obligatorio": true, "tipo": "date" },
+        "referencia_o_numero": { "obligatorio": true, "tipo": "string" },
+        "nombre_pagador": { "obligatorio": false, "tipo": "string" },
+        "entidad_recaudadora": { "obligatorio": false, "tipo": "string" },
+        "concepto": { "obligatorio": false, "tipo": "string" }
+      },
+      "validaciones": {
+        "documento_legible": true,
+        "fecha_pago_no_futura": true
+      }
+    },
+
+    "formulario_solicitud": {
+      "nombre": "Formulario de solicitud",
+      "categoria": "general",
+      "descripcion": "Formato institucional diligenciado para presentar una solicitud",
+      "campos": {
+        "nombre_solicitante": { "obligatorio": true, "tipo": "string" },
+        "numero_documento": { "obligatorio": true, "tipo": "string" },
+        "tipo_solicitud": { "obligatorio": true, "tipo": "string" },
+        "fecha_solicitud": { "obligatorio": false, "tipo": "date" },
+        "institucion": { "obligatorio": false, "tipo": "string" }
+      },
+      "validaciones": {
+        "documento_legible": true
+      }
+    }
+  }
+}

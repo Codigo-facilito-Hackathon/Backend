@@ -1,0 +1,309 @@
+{
+  "tramites": {
+    "matricula_escolar": {
+      "nombre": "Matrícula de estudiante nuevo",
+      "categoria": "educacion",
+      "descripcion": "Formalizar la matrícula de un estudiante nuevo en un colegio",
+      "ejemplos": [
+        "quiero matricular a mi hijo en un colegio",
+        "necesito inscribir a mi hija en primero",
+        "voy a cambiar a mi hijo de colegio"
+      ],
+      "preguntas": [
+        { "id": "edad_estudiante", "texto": "¿Qué edad tiene el estudiante?", "tipo": "numero", "min": 2, "max": 25 },
+        { "id": "grado", "texto": "¿A qué nivel ingresa el estudiante?", "tipo": "opcion", "opciones": ["preescolar", "primaria", "secundaria", "media"] },
+        { "id": "es_traslado", "texto": "¿El estudiante viene de otro colegio?", "tipo": "si_no" },
+        { "id": "condicion_salud", "texto": "¿El estudiante tiene alguna condición de salud que el colegio deba conocer?", "tipo": "si_no" }
+      ],
+      "requisitos": [
+        {
+          "id": "registro_civil", "nombre": "Registro civil", "tipo": "documento", "nivel": "obligatorio",
+          "detalle": "Registro civil de nacimiento del estudiante",
+          "documentos": ["registro_civil_nacimiento"]
+        },
+        {
+          "id": "documento_acudiente", "nombre": "Documento del acudiente", "tipo": "documento", "nivel": "obligatorio",
+          "detalle": "Cédula del padre, la madre o el acudiente responsable",
+          "documentos": ["cedula_ciudadania"]
+        },
+        {
+          "id": "documento_estudiante", "nombre": "Documento del estudiante", "tipo": "documento", "nivel": "obligatorio",
+          "detalle": "Tarjeta de identidad, a partir de los 7 años",
+          "documentos": ["tarjeta_identidad"],
+          "condicion": { "pregunta": "edad_estudiante", "op": ">=", "valor": 7 }
+        },
+        {
+          "id": "certificado_academico", "nombre": "Certificado académico", "tipo": "documento", "nivel": "obligatorio",
+          "detalle": "Certificado de estudios del grado anterior; el boletín de notas sirve como alternativa o soporte",
+          "documentos": ["certificado_estudios", "boletin_notas"],
+          "condicion": { "alguna": [
+            { "pregunta": "es_traslado", "op": "==", "valor": "si" },
+            { "pregunta": "grado", "op": "en", "valor": ["primaria", "secundaria", "media"] }
+          ] }
+        },
+        {
+          "id": "afiliacion_eps", "nombre": "Certificado de afiliación a EPS", "tipo": "documento", "nivel": "recomendado",
+          "detalle": "Según los requisitos de la institución",
+          "documentos": ["certificado_afiliacion_eps"]
+        },
+        {
+          "id": "carne_vacunacion", "nombre": "Carné de vacunación", "tipo": "documento", "nivel": "obligatorio",
+          "detalle": "Solicitado especialmente en preescolar",
+          "documentos": ["carne_vacunacion"],
+          "condicion": { "pregunta": "grado", "op": "==", "valor": "preescolar" }
+        },
+        {
+          "id": "concepto_medico", "nombre": "Diagnóstico o concepto médico", "tipo": "documento", "nivel": "obligatorio",
+          "detalle": "Solo cuando exista una condición de salud que deba reportarse",
+          "documentos": ["concepto_medico", "historia_clinica"],
+          "condicion": { "pregunta": "condicion_salud", "op": "==", "valor": "si" }
+        }
+      ],
+      "coincidencias": [
+        {
+          "descripcion": "El nombre del estudiante coincide en todos sus documentos",
+          "comparar": "nombre",
+          "referencias": [
+            { "requisito": "registro_civil", "campos": ["nombres", "apellidos"] },
+            { "requisito": "documento_estudiante", "campos": ["nombres", "apellidos"] },
+            { "requisito": "certificado_academico", "campos": ["nombres", "apellidos"] }
+          ]
+        }
+      ],
+      "pasos_externos": [],
+      "estado_completo": {
+        "etiqueta": "Listo para matrícula",
+        "siguiente_paso": "Presentar la documentación en la institución o en la plataforma de la secretaría de educación."
+      },
+      "nota": "Los requisitos concretos dependen de la institución y de la secretaría de educación. La falta de algún documento no debe convertirse en una barrera para el acceso a la educación: si no lo tiene, consulte con la institución el mecanismo alternativo."
+    },
+
+    "valoracion_medica": {
+      "nombre": "Solicitud de valoración médica",
+      "categoria": "salud",
+      "descripcion": "Organizar la documentación para acceder a una valoración médica y, si el profesional lo considera pertinente, obtener una orden médica",
+      "ejemplos": [
+        "necesito una orden médica",
+        "quiero que me vea un médico para que me manden un examen",
+        "necesito una cita para que me den una orden"
+      ],
+      "preguntas": [
+        { "id": "motivo_consulta", "texto": "¿Cuál es el motivo de la consulta?", "tipo": "texto" },
+        { "id": "tiene_historia", "texto": "¿Tiene historia clínica de atenciones anteriores relacionadas con este motivo?", "tipo": "si_no" },
+        { "id": "tiene_examenes", "texto": "¿Tiene resultados de exámenes anteriores relacionados?", "tipo": "si_no" },
+        { "id": "viene_remitido", "texto": "¿Un médico le remitió a esta valoración (por ejemplo, a un especialista)?", "tipo": "si_no" }
+      ],
+      "requisitos": [
+        {
+          "id": "documento_identidad", "nombre": "Documento de identidad", "tipo": "documento", "nivel": "obligatorio",
+          "detalle": "Identificación del paciente",
+          "documentos": ["cedula_ciudadania", "tarjeta_identidad", "registro_civil_nacimiento"]
+        },
+        {
+          "id": "afiliacion_eps", "nombre": "Certificado de afiliación EPS", "tipo": "documento", "nivel": "obligatorio",
+          "detalle": "Para identificar su aseguramiento",
+          "documentos": ["certificado_afiliacion_eps"]
+        },
+        {
+          "id": "solicitud_cita", "nombre": "Solicitud de cita médica", "tipo": "dato", "nivel": "obligatorio",
+          "detalle": "Motivo de la consulta, para gestionar la atención",
+          "pregunta": "motivo_consulta"
+        },
+        {
+          "id": "historia_clinica", "nombre": "Historia clínica anterior", "tipo": "documento", "nivel": "recomendado",
+          "detalle": "Si está disponible o es necesaria",
+          "documentos": ["historia_clinica"],
+          "condicion": { "pregunta": "tiene_historia", "op": "==", "valor": "si" }
+        },
+        {
+          "id": "resultados_examenes", "nombre": "Resultados de exámenes anteriores", "tipo": "documento", "nivel": "recomendado",
+          "detalle": "Si son relevantes para la consulta",
+          "documentos": ["resultados_examenes"],
+          "condicion": { "pregunta": "tiene_examenes", "op": "==", "valor": "si" }
+        },
+        {
+          "id": "remision_medica", "nombre": "Remisión médica", "tipo": "documento", "nivel": "obligatorio",
+          "detalle": "Si se requiere continuar una atención especializada",
+          "documentos": ["remision_medica"],
+          "condicion": { "pregunta": "viene_remitido", "op": "==", "valor": "si" }
+        }
+      ],
+      "coincidencias": [
+        {
+          "descripcion": "El número de documento del paciente coincide en todos los documentos",
+          "comparar": "numero",
+          "referencias": [
+            { "requisito": "documento_identidad", "campos": ["numero_documento"] },
+            { "requisito": "afiliacion_eps", "campos": ["numero_documento_afiliado"] },
+            { "requisito": "historia_clinica", "campos": ["numero_documento_paciente"] },
+            { "requisito": "resultados_examenes", "campos": ["numero_documento_paciente"] },
+            { "requisito": "remision_medica", "campos": ["numero_documento_paciente"] }
+          ]
+        }
+      ],
+      "pasos_externos": [
+        { "nombre": "Valoración profesional", "detalle": "La realiza el profesional de salud durante la cita" }
+      ],
+      "estado_completo": {
+        "etiqueta": "Pendiente de atención",
+        "siguiente_paso": "Gestionar una cita médica. La orden, si procede, será emitida por el profesional tratante."
+      },
+      "nota": "Nexora organiza la documentación, pero no reemplaza la valoración médica: es el profesional de salud quien decide si corresponde emitir una orden."
+    },
+
+    "autorizacion_servicio_medico": {
+      "nombre": "Solicitud de autorización médica",
+      "categoria": "salud",
+      "descripcion": "Reunir la documentación para solicitar ante la EPS la autorización de un servicio o procedimiento que ya fue ordenado por un médico",
+      "ejemplos": [
+        "necesito que la EPS me autorice un examen",
+        "me mandaron una resonancia y necesito la autorización",
+        "tengo una orden médica y quiero autorizarla"
+      ],
+      "preguntas": [
+        { "id": "viene_remitido", "texto": "¿El servicio es una atención con especialista a la que le remitieron?", "tipo": "si_no" },
+        { "id": "solicitaron_soportes", "texto": "¿El médico o la EPS le pidió adjuntar la historia clínica?", "tipo": "opcion", "opciones": ["si", "no", "no_se"] },
+        { "id": "tiene_examenes", "texto": "¿Tiene resultados de exámenes relacionados con este servicio?", "tipo": "si_no" }
+      ],
+      "requisitos": [
+        {
+          "id": "documento_identidad", "nombre": "Cédula del paciente", "tipo": "documento", "nivel": "obligatorio",
+          "detalle": "Identificación del paciente",
+          "documentos": ["cedula_ciudadania", "tarjeta_identidad", "registro_civil_nacimiento"]
+        },
+        {
+          "id": "afiliacion_eps", "nombre": "Certificado de afiliación EPS", "tipo": "documento", "nivel": "obligatorio",
+          "detalle": "Identificación de la entidad responsable",
+          "documentos": ["certificado_afiliacion_eps"]
+        },
+        {
+          "id": "orden_medica", "nombre": "Orden médica", "tipo": "documento", "nivel": "obligatorio",
+          "detalle": "Servicio o procedimiento solicitado",
+          "documentos": ["orden_medica"]
+        },
+        {
+          "id": "historia_clinica", "nombre": "Historia clínica", "tipo": "documento", "nivel": "obligatorio",
+          "detalle": "Cuando sea necesaria como soporte",
+          "documentos": ["historia_clinica"],
+          "condicion": { "pregunta": "solicitaron_soportes", "op": "==", "valor": "si" },
+          "condicion_recomendado": { "pregunta": "solicitaron_soportes", "op": "==", "valor": "no_se" }
+        },
+        {
+          "id": "resultados_examenes", "nombre": "Resultados de exámenes", "tipo": "documento", "nivel": "recomendado",
+          "detalle": "Cuando sean relevantes",
+          "documentos": ["resultados_examenes"],
+          "condicion": { "pregunta": "tiene_examenes", "op": "==", "valor": "si" }
+        },
+        {
+          "id": "remision_medica", "nombre": "Remisión médica", "tipo": "documento", "nivel": "obligatorio",
+          "detalle": "Cuando corresponda",
+          "documentos": ["remision_medica"],
+          "condicion": { "pregunta": "viene_remitido", "op": "==", "valor": "si" }
+        }
+      ],
+      "coincidencias": [
+        {
+          "descripcion": "El número de documento del paciente coincide en todos los documentos",
+          "comparar": "numero",
+          "referencias": [
+            { "requisito": "documento_identidad", "campos": ["numero_documento"] },
+            { "requisito": "afiliacion_eps", "campos": ["numero_documento_afiliado"] },
+            { "requisito": "orden_medica", "campos": ["numero_documento_paciente"] },
+            { "requisito": "historia_clinica", "campos": ["numero_documento_paciente"] },
+            { "requisito": "remision_medica", "campos": ["numero_documento_paciente"] }
+          ]
+        },
+        {
+          "descripcion": "El nombre del paciente en la orden coincide con su documento de identidad",
+          "comparar": "nombre",
+          "referencias": [
+            { "requisito": "documento_identidad", "campos": ["nombres", "apellidos"] },
+            { "requisito": "orden_medica", "campos": ["nombre_paciente"] }
+          ]
+        }
+      ],
+      "pasos_externos": [
+        { "nombre": "Decisión de la EPS", "detalle": "La EPS revisa la solicitud y emite la autorización si procede" }
+      ],
+      "estado_completo": {
+        "etiqueta": "Listo para radicar",
+        "siguiente_paso": "Radicar la solicitud de autorización ante la EPS por sus canales oficiales. La EPS decide si autoriza el servicio."
+      },
+      "nota": "Nexora verifica que la documentación esté completa y sea coherente, pero la decisión de autorizar el servicio corresponde a la EPS."
+    },
+
+    "solicitud_certificado_estudios": {
+      "nombre": "Solicitud de certificado de estudios",
+      "categoria": "educacion",
+      "descripcion": "Solicitar a una institución educativa un certificado de notas, de matrícula o de estudios cursados",
+      "ejemplos": [
+        "necesito un certificado de notas de la universidad",
+        "quiero pedir un certificado de estudios",
+        "me piden una constancia de que estudié en el colegio"
+      ],
+      "preguntas": [
+        { "id": "programa_academico", "texto": "¿Qué programa o grado cursó?", "tipo": "texto" },
+        { "id": "tipo_certificado", "texto": "¿Qué tipo de certificado necesita?", "tipo": "opcion", "opciones": ["notas", "matricula", "estudios_cursados", "otro"] },
+        { "id": "periodo_academico", "texto": "¿De qué periodo académico? (si aplica)", "tipo": "texto" },
+        { "id": "codigo_estudiante", "texto": "¿Cuál es su código o número de estudiante? (si lo tiene)", "tipo": "texto" },
+        { "id": "exige_pago", "texto": "¿La institución cobra por el certificado?", "tipo": "opcion", "opciones": ["si", "no", "no_se"] },
+        { "id": "tiene_formulario", "texto": "¿La institución tiene un formulario propio de solicitud?", "tipo": "opcion", "opciones": ["si", "no", "no_se"] }
+      ],
+      "requisitos": [
+        {
+          "id": "documento_identidad", "nombre": "Cédula o documento de identidad", "tipo": "documento", "nivel": "obligatorio",
+          "detalle": "Identificación",
+          "documentos": ["cedula_ciudadania", "tarjeta_identidad"]
+        },
+        {
+          "id": "codigo_estudiante", "nombre": "Código o número de estudiante", "tipo": "dato", "nivel": "recomendado",
+          "detalle": "Si existe", "pregunta": "codigo_estudiante"
+        },
+        {
+          "id": "programa_academico", "nombre": "Programa académico", "tipo": "dato", "nivel": "obligatorio",
+          "detalle": "Identificación de los estudios", "pregunta": "programa_academico"
+        },
+        {
+          "id": "tipo_certificado", "nombre": "Tipo de certificado", "tipo": "dato", "nivel": "obligatorio",
+          "detalle": "Notas, matrícula, estudios cursados, etc.", "pregunta": "tipo_certificado"
+        },
+        {
+          "id": "periodo_academico", "nombre": "Periodo académico", "tipo": "dato", "nivel": "recomendado",
+          "detalle": "Cuando corresponda", "pregunta": "periodo_academico"
+        },
+        {
+          "id": "comprobante_pago", "nombre": "Comprobante de pago", "tipo": "documento", "nivel": "obligatorio",
+          "detalle": "Si la institución lo exige",
+          "documentos": ["comprobante_pago"],
+          "condicion": { "pregunta": "exige_pago", "op": "==", "valor": "si" },
+          "condicion_recomendado": { "pregunta": "exige_pago", "op": "==", "valor": "no_se" }
+        },
+        {
+          "id": "formulario_solicitud", "nombre": "Formulario de solicitud", "tipo": "documento", "nivel": "obligatorio",
+          "detalle": "Si existe un formato institucional",
+          "documentos": ["formulario_solicitud"],
+          "condicion": { "pregunta": "tiene_formulario", "op": "==", "valor": "si" },
+          "condicion_recomendado": { "pregunta": "tiene_formulario", "op": "==", "valor": "no_se" }
+        }
+      ],
+      "coincidencias": [
+        {
+          "descripcion": "El número de documento coincide entre la identificación y el formulario",
+          "comparar": "numero",
+          "referencias": [
+            { "requisito": "documento_identidad", "campos": ["numero_documento"] },
+            { "requisito": "formulario_solicitud", "campos": ["numero_documento"] }
+          ]
+        }
+      ],
+      "pasos_externos": [
+        { "nombre": "Expedición del certificado", "detalle": "La realiza la oficina de registro académico de la institución" }
+      ],
+      "estado_completo": {
+        "etiqueta": "Listo para solicitar",
+        "siguiente_paso": "Enviar la solicitud a la oficina de registro académico de la institución por su canal oficial."
+      },
+      "nota": "Los requisitos, costos y tiempos de expedición los define cada institución."
+    }
+  }
+}
