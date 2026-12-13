@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
-Description: Nexora AI - asistente de trámites (S3 + Textract + Bedrock + DynamoDB)
+Description: Docuvia AI - asistente de trámites (S3 + Textract + Bedrock + DynamoDB)
 
 Parameters:
   ModeloBedrock:
@@ -9,7 +9,7 @@ Parameters:
   OrigenFrontend:
     Type: String
     Default: "*"
-    Description: Origen del frontend para CORS (ej. http://localhost:5173). "*" solo para desarrollo.
+    Description: Origen del frontend para CORS (Next.js local = http://localhost:3000). "*" solo para desarrollo.
   DiasRetencion:
     Type: Number
     Default: 7
@@ -27,6 +27,7 @@ Globals:
         TABLA_EXPEDIENTES: !Ref TablaExpedientes
         BUCKET_DOCUMENTOS: !Sub "expedientes-docs-${AWS::AccountId}-${AWS::Region}"
         ORIGEN_FRONTEND: !Ref OrigenFrontend
+        GRUPO_REVISORES: revisores
         DIAS_RETENCION: !Ref DiasRetencion
         MODELO_BEDROCK: !Ref ModeloBedrock
   Api:
@@ -34,6 +35,27 @@ Globals:
       AllowOrigin: !Sub "'${OrigenFrontend}'"
       AllowMethods: "'GET,POST,PUT,DELETE,OPTIONS'"
       AllowHeaders: "'Content-Type,Authorization'"
+    # Por defecto las rutas exigen un ID token de Cognito (header Authorization): son las del revisor.
+    # Las rutas del ciudadano se marcan abajo con "Authorizer: NONE".
+    Auth:
+      DefaultAuthorizer: CognitoNexora
+      AddDefaultAuthorizerToCorsPreflight: false
+      Authorizers:
+        CognitoNexora:
+          UserPoolArn: !GetAtt PoolUsuarios.Arn
+    # Los errores que genera API Gateway (401 sin sesión, 429 límite) también llevan CORS;
+    # si no, el navegador los muestra como "error de CORS"
+    GatewayResponses:
+      DEFAULT_4XX:
+        ResponseParameters:
+          Headers:
+            Access-Control-Allow-Origin: !Sub "'${OrigenFrontend}'"
+            Access-Control-Allow-Headers: "'Content-Type,Authorization'"
+      DEFAULT_5XX:
+        ResponseParameters:
+          Headers:
+            Access-Control-Allow-Origin: !Sub "'${OrigenFrontend}'"
+            Access-Control-Allow-Headers: "'Content-Type,Authorization'"
     # Límite de peticiones: la API es pública y cada llamada puede costar Textract/Bedrock
     MethodSettings:
       - ResourcePath: "/*"
@@ -42,6 +64,58 @@ Globals:
         ThrottlingBurstLimit: 20
 
 Resources:
+  # ---------------------------------------------------------------- Usuarios (Cognito)
+  PoolUsuarios:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: !Sub "${AWS::StackName}-usuarios"
+      UsernameAttributes: [email]
+      AutoVerifiedAttributes: [email]
+      # Nadie se registra solo: las cuentas de revisor las crea un administrador
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: true
+        InviteMessageTemplate:
+          EmailSubject: "Su acceso de revisor a Docuvia"
+          EmailMessage: "Hola. Ya tiene acceso al panel de revisores de Docuvia. Usuario: {username} · Contraseña temporal: {####} (se le pedirá cambiarla al entrar)."
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 8
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireUppercase: false
+          RequireSymbols: false
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - Name: verified_email
+            Priority: 1
+      VerificationMessageTemplate:
+        DefaultEmailOption: CONFIRM_WITH_CODE
+        EmailSubject: "Su código de verificación de Docuvia"
+        EmailMessage: "Hola. Su código de verificación de Docuvia es {####}"
+
+  ClienteWeb:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref PoolUsuarios
+      ClientName: nexora-web
+      GenerateSecret: false  # app de navegador: no puede guardar secretos
+      ExplicitAuthFlows: [ALLOW_USER_SRP_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
+      PreventUserExistenceErrors: ENABLED
+      IdTokenValidity: 8
+      AccessTokenValidity: 8
+      RefreshTokenValidity: 30
+      TokenValidityUnits:
+        IdToken: hours
+        AccessToken: hours
+        RefreshToken: days
+
+  GrupoRevisores:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      GroupName: revisores
+      UserPoolId: !Ref PoolUsuarios
+      Description: Pueden ver todos los expedientes y corregir campos
+
   # ---------------------------------------------------------------- Almacenamiento
   BucketDocumentos:
     Type: AWS::S3::Bucket
@@ -150,6 +224,7 @@ Resources:
             - Effect: Allow
               Action:
                 - s3:PutObject     # firmar las URL de carga
+                - s3:GetObject     # enlace para ver el original (panel del revisor)
                 - s3:DeleteObject  # quitar documentos
               Resource: !Sub "arn:aws:s3:::expedientes-docs-${AWS::AccountId}-${AWS::Region}/uploads/*"
             - Effect: Allow
@@ -166,16 +241,39 @@ Resources:
           Properties:
             Path: /tramites
             Method: get
+            Auth:
+              Authorizer: NONE  # ruta pública (ciudadano sin login)
+        Yo:
+          Type: Api
+          Properties:
+            Path: /yo
+            Method: get
+        ListarTiposDocumento:
+          Type: Api
+          Properties:
+            Path: /tipos-documento
+            Method: get
+        VerArchivo:
+          Type: Api
+          Properties:
+            Path: /expedientes/{id}/documentos/{docId}/archivo
+            Method: get
+            Auth:
+              Authorizer: NONE  # ruta pública (ciudadano sin login)
         IdentificarTramite:
           Type: Api
           Properties:
             Path: /tramites/identificar
             Method: post
+            Auth:
+              Authorizer: NONE  # ruta pública (ciudadano sin login)
         CrearExpediente:
           Type: Api
           Properties:
             Path: /expedientes
             Method: post
+            Auth:
+              Authorizer: NONE  # ruta pública (ciudadano sin login)
         ListarExpedientes:
           Type: Api
           Properties:
@@ -186,16 +284,22 @@ Resources:
           Properties:
             Path: /expedientes/{id}
             Method: get
+            Auth:
+              Authorizer: NONE  # ruta pública (ciudadano sin login)
         ActualizarRespuestas:
           Type: Api
           Properties:
             Path: /expedientes/{id}
             Method: put
+            Auth:
+              Authorizer: NONE  # ruta pública (ciudadano sin login)
         CrearDocumento:
           Type: Api
           Properties:
             Path: /expedientes/{id}/documentos
             Method: post
+            Auth:
+              Authorizer: NONE  # ruta pública (ciudadano sin login)
         CorregirDocumento:
           Type: Api
           Properties:
@@ -206,11 +310,15 @@ Resources:
           Properties:
             Path: /expedientes/{id}/documentos/{docId}
             Method: delete
+            Auth:
+              Authorizer: NONE  # ruta pública (ciudadano sin login)
         Evaluar:
           Type: Api
           Properties:
             Path: /expedientes/{id}/evaluar
             Method: post
+            Auth:
+              Authorizer: NONE  # ruta pública (ciudadano sin login)
 
   # ---------------------------------------------------------------- Pipeline
   IniciarTextractFn:
@@ -278,6 +386,12 @@ Resources:
             Topic: !Ref TemaTextract
 
 Outputs:
+  UserPoolId:
+    Description: NEXT_PUBLIC_COGNITO_USER_POOL_ID del frontend
+    Value: !Ref PoolUsuarios
+  UserPoolClientId:
+    Description: NEXT_PUBLIC_COGNITO_CLIENT_ID del frontend
+    Value: !Ref ClienteWeb
   ApiUrl:
     Description: URL base de la API
     Value: !Sub "https://${ServerlessRestApi}.execute-api.${AWS::Region}.amazonaws.com/Prod"
